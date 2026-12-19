@@ -1,54 +1,19 @@
-name: Build Android APK
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ "main" ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    env:
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      ANDROID_HOME: /usr/local/lib/android/sdk
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Android Command Line Tools & SDK
+      - name: Install Android SDK & accept licenses
         run: |
           set -ex
-          SDKMANAGER=$(find "$ANDROID_HOME" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
-          if [ -z "$SDKMANAGER" ]; then
-            mkdir -p "$ANDROID_HOME/cmdline-tools"
+          SYS_SDK="/usr/local/lib/android/sdk"
+          SDKMANAGER="$SYS_SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | sudo "$SDKMANAGER" --sdk_root="$SYS_SDK" --licenses >/dev/null || true
+            sudo "$SDKMANAGER" --sdk_root="$SYS_SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          else
+            LOCAL_SDK="$HOME/android-sdk"
+            mkdir -p "$LOCAL_SDK/cmdline-tools"
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
-            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools_extract
-            mv /tmp/cmdtools_extract/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            unzip -qo /tmp/cmdtools.zip -d /tmp/cmdtools_extract
+            mv /tmp/cmdtools_extract/cmdline-tools "$LOCAL_SDK/cmdline-tools/latest"
+            echo "ANDROID_HOME=$LOCAL_SDK" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=$LOCAL_SDK" >> "$GITHUB_ENV"
+            yes | "$LOCAL_SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$LOCAL_SDK" --licenses >/dev/null || true
+            "$LOCAL_SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$LOCAL_SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           fi
-          chmod +x "$SDKMANAGER"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Generate wrapper if missing & build
-        run: |
-          set -ex
-          if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.7
-          fi
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --stacktrace
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
