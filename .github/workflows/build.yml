@@ -12,17 +12,17 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Install Android Command Line Tools & SDK
         run: |
-          set -e
+          set -ex
           SDKMANAGER=$(find "$ANDROID_HOME" -name "sdkmanager" -type f 2>/dev/null | head -n 1 || true)
           if [ -z "$SDKMANAGER" ]; then
             mkdir -p "$ANDROID_HOME/cmdline-tools"
@@ -40,6 +40,7 @@ jobs:
 
       - name: Generate wrapper if missing & build
         run: |
+          set -ex
           if [ ! -f ./gradlew ]; then
             gradle wrapper --gradle-version 8.7
           fi
